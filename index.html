@@ -249,8 +249,11 @@
 
   @media (max-width:1000px){
     .grid{grid-template-columns:repeat(2,1fr)}
-    .hero .wrap{grid-template-columns:1fr}
-    .hero-bottles{height:300px}
+    .hero .wrap{grid-template-columns:minmax(0,1fr)}
+    .hero .wrap > *{min-width:0}
+    .hero-bottles{height:300px;overflow:hidden}
+    .hero.has-photo .hero-bottles{display:none}
+    .hero.has-photo{min-height:70vh}
     .story .wrap{grid-template-columns:1fr;gap:40px}
   }
   @media (max-width:640px){
@@ -276,6 +279,7 @@
       <a href="#shop">Shop</a>
       <a href="#story">Our Story</a>
       <a href="#how">How to Order</a>
+      <a href="#reviews">Reviews</a>
     </nav>
     <div class="nav-right">
     <a class="ig" href="https://www.instagram.com/yozevia.eg/" target="_blank" rel="noopener" aria-label="Yozevia on Instagram">
@@ -583,13 +587,18 @@ filtersEl.addEventListener("click", e=>{
   filtersEl.querySelectorAll(".chip").forEach(c=>c.setAttribute("aria-pressed", c===b));
   applyFilter();
 });
-document.getElementById("search").addEventListener("input", e=>{ query = e.target.value.trim().toLowerCase(); applyFilter(); });
+/* search ignores accents and case (so "acqua di gio" finds "Acqua di Giò"), and knows common alternative spellings */
+const norm = s => s.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/\s+/g," ").trim();
+const ALIASES = { "khamrah":"khamra", "madawi":"madawy madawi", "silver-mountain":"silver mountain water olivier", "212":"212 vip california",
+  "le-male-elixir":"jpg jean paul", "ultra-male":"jpg jean paul", "very-sexy-now":"victoria secret vs", "dior-homme-intense":"dior home intense",
+  "sauvage-elixir":"dior sauvage", "vanilla-28":"kayali vanilla", "side-effect":"intino", "rose-vanilla":"rose vanille" };
+document.getElementById("search").addEventListener("input", e=>{ query = norm(e.target.value); applyFilter(); });
 function applyFilter(){
   let shown = 0;
   grid.querySelectorAll(".card").forEach(card=>{
     const p = prod(card.dataset.id);
     const okF = activeFilter==="all" || (activeFilter==="original" ? !p.inspired : p.family===activeFilter);
-    const okQ = !query || (p.name+" "+(p.inspired||"")+" "+FAMILIES[p.family].label).toLowerCase().includes(query);
+    const okQ = !query || norm(p.name+" "+(p.inspired||"Yozevia original")+" "+FAMILIES[p.family].label+" "+(ALIASES[p.id]||"")).includes(query);
     const show = okF && okQ; card.hidden = !show; if(show) shown++;
   });
   document.getElementById("noResults").hidden = shown>0;
@@ -617,16 +626,19 @@ PRODUCTS.forEach(p=>{
       <button class="add">Add to cart · <span class="ap">${fmt(p.sizes[first])}</span></button>
     </div>`;
   let chosen = first;
+  const add = el.querySelector(".add");
+  let doneTimer = null;
+  // the button label is always rebuilt from the chosen size, so fast repeated clicks can't leave it stuck
+  const label = () => { add.classList.remove("done"); add.innerHTML = `Add to cart · <span class="ap">${fmt(p.sizes[chosen])}</span>`; };
   el.querySelectorAll(".size").forEach(btn=>btn.addEventListener("click",()=>{
     chosen = btn.dataset.size;
     el.querySelectorAll(".size").forEach(b=>b.setAttribute("aria-pressed", b===btn));
-    el.querySelector(".ap").textContent = fmt(p.sizes[chosen]);
+    clearTimeout(doneTimer); label();
   }));
-  const add = el.querySelector(".add");
   add.addEventListener("click",()=>{
     addToCart(p.id,chosen);
-    add.classList.add("done"); const t=add.innerHTML; add.textContent="Added ✓";
-    setTimeout(()=>{ add.classList.remove("done"); add.innerHTML=t; el.querySelector(".ap").textContent=fmt(p.sizes[chosen]); },1100);
+    add.classList.add("done"); add.textContent = "Added ✓";
+    clearTimeout(doneTimer); doneTimer = setTimeout(label, 1100);
   });
   tryPhoto(el.querySelector(".media"), IMG(p));
   grid.appendChild(el);
